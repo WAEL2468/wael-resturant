@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الأدمن — مطاعم قوص</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Cairo', 'sans-serif'] } } }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="bg-slate-900 border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-black text-sky-400"><i class="fa-solid fa-user-shield ml-1"></i> لوحة تحكم الأدمن</h1>
+        <p class="text-xs text-slate-400">إدارة التسعير، المطاعم، المنيو، السائقين، ومراجعة الطلبات</p>
+      </div>
+      <a href="/" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">الموقع الرئيسي</a>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- تسجيل الدخول -->
+    <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 flex flex-wrap items-end gap-3">
+      <div class="flex-1 min-w-[200px]">
+        <label class="block text-xs font-bold text-slate-400 mb-1">الرقم السري للأدمن (ADMIN_PIN)</label>
+        <input id="adminPin" type="password" placeholder="مثال: 9999" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+      </div>
+      <button onclick="loginAdmin()" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm cursor-pointer">
+        دخول وتحميل البيانات
+      </button>
+    </section>
+
+    <div id="adminAlert" class="hidden p-3.5 rounded-2xl text-xs font-bold"></div>
+
+    <div id="adminPanel" class="hidden space-y-6">
+      <!-- إعدادات التوصيل -->
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+        <h2 class="text-base font-black text-amber-400">إعدادات التوصيل والتسعير</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs">
+          <div><label class="text-slate-400 block mb-1">أساسي (ج.م)</label><input id="cfgBase" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+          <div><label class="text-slate-400 block mb-1">لكل كم (ج.م)</label><input id="cfgPerKm" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+          <div><label class="text-slate-400 block mb-1">الحد الأدنى</label><input id="cfgMin" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+          <div><label class="text-slate-400 block mb-1">مجاني فوق</label><input id="cfgFree" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+          <div><label class="text-slate-400 block mb-1">نسبة السائق %</label><input id="cfgShare" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+          <div><label class="text-slate-400 block mb-1">دقائق/كم</label><input id="cfgMinPerKm" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-white" /></div>
+        </div>
+      </section>
+
+      <!-- السائقون والمطاعم (JSON تحرير سريع أو إضافة صنف) -->
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+        <h2 class="text-base font-black text-amber-400">أسماء السائقين (مفصولة بفاصلة)</h2>
+        <input id="driversInput" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white" />
+      </section>
+
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-black text-amber-400">بيانات المطاعم والمنيو (JSON)</h2>
+          <button onclick="saveAllAdmin()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">
+            <i class="fa-solid fa-floppy-disk ml-1"></i> حفظ كل التعديلات
+          </button>
+        </div>
+        <textarea id="restsJson" rows="12" class="w-full bg-slate-950 border border-slate-700 rounded-2xl p-3 text-xs font-mono text-slate-200 outline-none" dir="ltr"></textarea>
+      </section>
+
+      <!-- الطلبات والصور -->
+      <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">الطلبات المسجلة</h2>
+          <button onclick="loadOrders()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer">تحديث الطلبات</button>
+        </div>
+        <div id="adminOrders" class="space-y-3"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let pin = '';
+
+    function showAlert(msg, err = false) {
+      const el = document.getElementById('adminAlert');
+      el.textContent = msg;
+      el.className = `p-3.5 rounded-2xl text-xs font-bold border ${err ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function loginAdmin() {
+      pin = document.getElementById('adminPin').value.trim();
+      if (!pin) return showAlert('أدخل رقم الأدمن السري', true);
+
+      try {
+        const chk = await fetch('/api/admin/check', { headers: { 'x-pin': pin } });
+        if (!chk.ok) {
+          const d = await chk.json();
+          return showAlert(d.error || 'الرقم السري غلط', true);
+        }
+
+        const pubRes = await fetch('/api/data');
+        const pub = await pubRes.json();
+        const c = pub.cfg || {};
+        document.getElementById('cfgBase').value = c.base ?? 15;
+        document.getElementById('cfgPerKm').value = c.perKm ?? 4;
+        document.getElementById('cfgMin').value = c.min ?? 20;
+        document.getElementById('cfgFree').value = c.free ?? 500;
+        document.getElementById('cfgShare').value = c.share ?? 80;
+        document.getElementById('cfgMinPerKm').value = c.minPerKm ?? 3;
+        document.getElementById('driversInput').value = (pub.drivers || []).join('، ');
+        document.getElementById('restsJson').value = JSON.stringify(pub.rests || [], null, 2);
+
+        document.getElementById('adminPanel').classList.remove('hidden');
+        showAlert('تم تسجيل الدخول بنجاح');
+        await loadOrders();
+      } catch (e) {
+        showAlert('خطأ في الاتصال بالسيرفر', true);
+      }
+    }
+
+    async function saveAllAdmin() {
+      let restsParsed;
+      try {
+        restsParsed = JSON.parse(document.getElementById('restsJson').value);
+        if (!Array.isArray(restsParsed)) throw new Error();
+      } catch (e) {
+        return showAlert('صيغة JSON للمطاعم غير صحيحة', true);
+      }
+
+      const payload = {
+        cfg: {
+          base: Number(document.getElementById('cfgBase').value),
+          perKm: Number(document.getElementById('cfgPerKm').value),
+          min: Number(document.getElementById('cfgMin').value),
+          free: Number(document.getElementById('cfgFree').value),
+          share: Number(document.getElementById('cfgShare').value),
+          minPerKm: Number(document.getElementById('cfgMinPerKm').value)
+        },
+        drivers: document.getElementById('driversInput').value.split(/[,،]/).map(s => s.trim()).filter(Boolean),
+        rests: restsParsed
+      };
+
+      try {
+        const res = await fetch('/api/admin', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'x-pin': pin },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) return showAlert(data.error || 'فشل الحفظ', true);
+        showAlert('تم حفظ الإعدادات والمطاعم والسائقين بنجاح');
+      } catch (e) {
+        showAlert('خطأ في الاتصال', true);
+      }
+    }
+
+    async function loadOrders() {
+      try {
+        const res = await fetch('/api/orders', { headers: { 'x-pin': pin } });
+        const orders = await res.json();
+        if (!res.ok) return;
+        const wrap = document.getElementById('adminOrders');
+        if (!orders.length) {
+          wrap.innerHTML = '<p class="text-xs text-slate-400">لا توجد طلبات حتى الآن.</p>';
+          return;
+        }
+        wrap.innerHTML = orders.slice().reverse().map(o => `
+          <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div>
+              <strong class="text-white text-sm">طلب #${o.id} — ${o.rest}</strong>
+              <div class="text-slate-400 mt-0.5">العميل: ${o.cust?.name || ''} (${o.cust?.phone || ''}) • الإجمالي: <span class="text-amber-400 font-bold">${o.total} ج.م</span></div>
+              <div class="text-slate-500 mt-0.5">الحالة: ${o.status} ${o.driver ? `• السائق: ${o.driver}` : ''} ${o.code ? `• كود التتبع: <span class="font-mono text-sky-400">${o.code}</span>` : ''}</div>
+            </div>
+            ${o.hasPhoto ? `<button onclick="viewPhoto(${o.id})" class="px-3 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 font-bold cursor-pointer">عرض صورة التسليم</button>` : ''}
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function viewPhoto(id) {
+      try {
+        const res = await fetch(`/api/orders/${id}/photo`, { headers: { 'x-pin': pin } });
+        const data = await res.json();
+        if (res.ok && data.photo) {
+          const w = window.open('');
+          if (w) w.document.write(`<img src="${data.photo}" style="max-width:100%" />`);
+        }
+      } catch (e) {}
+    }
+  </script>
+</body>
+</html>

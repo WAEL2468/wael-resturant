@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة السائق — مطاعم قوص</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Cairo', 'sans-serif'] } } }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="bg-slate-900 border-b border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-black text-amber-400"><i class="fa-solid fa-motorcycle ml-1"></i> لوحة السائقين (GPS)</h1>
+        <p class="text-xs text-slate-400">اترك الصفحة مفتوحة أثناء التوصيل لإرسال موقعك للعميل</p>
+      </div>
+      <a href="/" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">الموقع الرئيسي</a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-5">
+    <!-- تسجيل الدخول بالـ PIN واختيار اسم السائق -->
+    <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      <div>
+        <label class="block text-xs font-bold text-slate-400 mb-1">الرقم السري (DRIVER_PIN)</label>
+        <input id="pinInput" type="password" placeholder="مثال: 1234" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-400 mb-1">اسم السائق</label>
+        <select id="driverSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+          <option value="أحمد">أحمد</option>
+          <option value="محمود">محمود</option>
+        </select>
+      </div>
+      <button onclick="loginDriver()" class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer">
+        دخول وتحديث الطلبات
+      </button>
+    </section>
+
+    <div id="msgBox" class="hidden p-3.5 rounded-2xl text-xs font-bold"></div>
+
+    <!-- حالة بث الـ GPS -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span id="gpsBroadcastStatus" class="font-bold text-slate-300">بث GPS: متوقف (يبدأ تلقائياً عند استلام طلب)</span>
+      <span id="lastSentCoords" class="font-mono text-emerald-400" dir="ltr"></span>
+    </section>
+
+    <!-- قائمة الطلبات -->
+    <section id="ordersList" class="space-y-3"></section>
+  </main>
+
+  <script>
+    let pin = '';
+    let gpsWatchTimer = null;
+
+    function showMsg(text, err = false) {
+      const el = document.getElementById('msgBox');
+      el.textContent = text;
+      el.className = `p-3.5 rounded-2xl text-xs font-bold border ${err ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function loadPublicDrivers() {
+      try {
+        const res = await fetch('/api/data');
+        const data = await res.json();
+        if (Array.isArray(data.drivers) && data.drivers.length) {
+          const sel = document.getElementById('driverSelect');
+          const cur = sel.value;
+          sel.innerHTML = data.drivers.map(d => `<option value="${d}">${d}</option>`).join('');
+          if (data.drivers.includes(cur)) sel.value = cur;
+        }
+      } catch (e) {}
+    }
+
+    async function loginDriver() {
+      pin = document.getElementById('pinInput').value.trim();
+      if (!pin) return showMsg('اكتب الرقم السري أولاً', true);
+      await loadPublicDrivers();
+      await fetchOrders();
+    }
+
+    async function fetchOrders() {
+      if (!pin) return;
+      try {
+        const res = await fetch('/api/orders', { headers: { 'x-pin': pin } });
+        const data = await res.json();
+        if (!res.ok) return showMsg(data.error || 'فشل التحقق', true);
+        renderOrders(data);
+        manageGpsLoop(data);
+      } catch (e) {
+        showMsg('خطأ في الاتصال بالسيرفر', true);
+      }
+    }
+
+    function manageGpsLoop(orders) {
+      const driverName = document.getElementById('driverSelect').value;
+      const activeOrders = orders.filter(o => o.status === 'taken' && (!o.driver || o.driver === driverName));
+      if (gpsWatchTimer) {
+        clearInterval(gpsWatchTimer);
+        gpsWatchTimer = null;
+      }
+
+      if (!activeOrders.length) {
+        document.getElementById('gpsBroadcastStatus').textContent = 'بث GPS: متوقف (لا توجد طلبات قيد التوصيل حالياً)';
+        return;
+      }
+
+      const sendLoc = () => {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            document.getElementById('gpsBroadcastStatus').textContent = `بث GPS نشط لـ ${activeOrders.length} طلب`;
+            document.getElementById('lastSentCoords').textContent = `${lat}, ${lng}`;
+            for (const o of activeOrders) {
+              try {
+                await fetch(`/api/orders/${o.id}/loc`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'x-pin': pin },
+                  body: JSON.stringify({ lat, lng })
+                });
+              } catch (e) {}
+            }
+          },
+          () => {
+            document.getElementById('gpsBroadcastStatus').textContent = 'بث GPS: تعذر قراءة الموقع من الجهاز';
+          },
+          { enableHighAccuracy: true, timeout: 7000 }
+        );
+      };
+
+      sendLoc();
+      gpsWatchTimer = setInterval(sendLoc, 5000);
+    }
+
+    async function takeOrder(id) {
+      const driver = document.getElementById('driverSelect').value;
+      try {
+        const res = await fetch(`/api/orders/${id}/take`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-pin': pin },
+          body: JSON.stringify({ driver })
+        });
+        const data = await res.json();
+        if (!res.ok) return showMsg(data.error || 'تعذر استلام الطلب', true);
+        showMsg(`تم استلام الطلب #${id} بواسطة ${driver}`);
+        await fetchOrders();
+      } catch (e) {
+        showMsg('خطأ في الاتصال', true);
+      }
+    }
+
+    function compressPhotoToJpeg(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 720;
+            const scale = Math.min(1, maxW / img.width);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.65));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function deliverOrder(id, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return showMsg('اختر أو التقط صورة التسليم أولاً', true);
+      try {
+        const photo = await compressPhotoToJpeg(file);
+        const res = await fetch(`/api/orders/${id}/deliver`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-pin': pin },
+          body: JSON.stringify({ photo })
+        });
+        const data = await res.json();
+        if (!res.ok) return showMsg(data.error || 'تعذر تأكيد التسليم', true);
+        showMsg(`تم تسليم الطلب #${id} بنجاح`);
+        await fetchOrders();
+      } catch (e) {
+        showMsg('حدث خطأ أثناء رفع صورة التسليم', true);
+      }
+    }
+
+    function renderOrders(orders) {
+      const el = document.getElementById('ordersList');
+      if (!orders.length) {
+        el.innerHTML = '<div class="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center text-sm text-slate-400">لا توجد طلبات حالياً</div>';
+        return;
+      }
+
+      el.innerHTML = orders.slice().reverse().map(o => {
+        const itemsText = (o.items || []).map(x => `${x.n} ×${x.q}`).join('، ');
+        return `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-xs font-black text-amber-400">طلب #${o.id}</span>
+                <h3 class="text-base font-black text-white">${o.rest} — ${o.total} ج.م</h3>
+              </div>
+              <span class="px-3 py-1 rounded-xl text-xs font-black ${
+                o.status === 'new' ? 'bg-sky-500/20 text-sky-300' :
+                o.status === 'taken' ? 'bg-amber-500/20 text-amber-300' :
+                'bg-emerald-500/20 text-emerald-300'
+              }">${o.status === 'new' ? 'جديد' : o.status === 'taken' ? `قيد التوصيل (${o.driver || ''})` : 'تم التسليم'}</span>
+            </div>
+
+            <div class="text-xs text-slate-300 space-y-1">
+              <div><strong>العميل:</strong> ${o.cust?.name || ''} — <a href="tel:${o.cust?.phone || ''}" class="text-sky-400 underline">${o.cust?.phone || ''}</a></div>
+              <div><strong>العنوان:</strong> ${o.cust?.addr || ''}</div>
+              <div><strong>الأصناف:</strong> ${itemsText}</div>
+            </div>
+
+            ${o.status === 'new' ? `
+              <button onclick="takeOrder(${o.id})" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">
+                <i class="fa-solid fa-check ml-1"></i> استلام الطلب وبدء التوصيل
+              </button>
+            ` : ''}
+
+            ${o.status === 'taken' ? `
+              <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
+                <input id="photo_${o.id}" type="file" accept="image/*" capture="environment" class="text-xs text-slate-300" />
+                <button onclick="deliverOrder(${o.id}, document.getElementById('photo_${o.id}'))" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                  <i class="fa-solid fa-camera ml-1"></i> تأكيد التسليم بالصورة
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    setInterval(() => { if (pin) fetchOrders(); }, 10000);
+  </script>
+</body>
+</html>

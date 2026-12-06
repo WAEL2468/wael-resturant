@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مطاعم قوص — طلبات + تتبع دليفري GPS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Cairo', 'sans-serif'] } } }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- شريط علوي -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-xl font-black shadow-lg">
+          <i class="fa-solid fa-location-dot"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black text-white">مطاعم قوص — طلبات GPS</h1>
+          <p class="text-xs text-slate-400">اختر المطعم، حدد موقعك، وتابع الدليفري لحظة بلحظة</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-2 text-xs font-bold">
+        <a href="/driver.html" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 transition">
+          <i class="fa-solid fa-motorcycle ml-1"></i> السائق
+        </a>
+        <a href="/admin.html" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 transition">
+          <i class="fa-solid fa-user-shield ml-1"></i> الأدمن
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- رسالة تنبيه / حالة -->
+  <div id="alertBox" class="hidden max-w-6xl mx-auto px-4 pt-4">
+    <div id="alertInner" class="p-3.5 rounded-2xl border text-sm font-bold flex items-center justify-between gap-2"></div>
+  </div>
+
+  <!-- رابط تتبع آخر طلب -->
+  <div id="lastOrderBanner" class="hidden max-w-6xl mx-auto px-4 pt-4">
+    <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <span class="text-xs font-bold text-emerald-300 block">لديك طلب نشط مسجل</span>
+        <span id="lastOrderInfo" class="text-sm font-black text-white"></span>
+      </div>
+      <a id="lastOrderTrackLink" href="#" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
+        <i class="fa-solid fa-map-location-dot ml-1"></i> فتح صفحة التتبع المباشر
+      </a>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- اختيار المطعم والمنيو (8 أعمدة) -->
+    <section class="lg:col-span-8 space-y-5">
+      <div>
+        <h2 class="text-base font-black text-amber-400 mb-3">1. اختر المطعم في مركز قوص</h2>
+        <div id="restsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <div id="menuCard" class="bg-slate-900/80 border border-slate-800 rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h3 id="selectedRestTitle" class="text-lg font-black text-white">جاري التحميل...</h3>
+            <p id="selectedRestMeta" class="text-xs text-slate-400"></p>
+          </div>
+          <span id="quoteBadge" class="px-3 py-1 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-extrabold"></span>
+        </div>
+
+        <div id="menuItemsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- السلة وإرسال الطلب بالـ GPS (4 أعمدة) -->
+    <aside class="lg:col-span-4 space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 sticky top-20">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-white">2. سلة الطلب وتحديد GPS</h2>
+          <button onclick="clearCart()" class="text-xs text-rose-400 hover:underline font-bold cursor-pointer">تفريغ</button>
+        </div>
+
+        <div id="cartList" class="space-y-2 max-h-56 overflow-y-auto text-sm">
+          <p class="text-slate-500 text-xs py-4 text-center">السلة فارغة — أضف أصنافاً من المنيو</p>
+        </div>
+
+        <!-- حساب الأسعار والوقت التقديري -->
+        <div class="border-t border-slate-800 pt-3 space-y-1.5 text-xs">
+          <div class="flex justify-between text-slate-400">
+            <span>مجموع الأصناف:</span>
+            <span id="subVal" class="font-bold text-slate-200">0 ج.م</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>رسوم التوصيل:</span>
+            <span id="feeVal" class="font-bold text-amber-400">0 ج.م</span>
+          </div>
+          <div class="flex justify-between text-slate-400">
+            <span>الوقت التقديري:</span>
+            <span id="etaVal" class="font-bold text-emerald-400">—</span>
+          </div>
+          <div class="flex justify-between text-base font-black text-white pt-2 border-t border-slate-800">
+            <span>الإجمالي:</span>
+            <span id="totalVal" class="text-amber-400">0 ج.م</span>
+          </div>
+        </div>
+
+        <!-- نموذج بيانات العميل والـ GPS -->
+        <form id="orderForm" onsubmit="placeOrder(event)" class="space-y-3 pt-2 border-t border-slate-800">
+          <input id="custName" type="text" required placeholder="اسم العميل *" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          <input id="custPhone" type="tel" required placeholder="رقم الموبايل *" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+
+          <div class="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-sky-300"><i class="fa-solid fa-satellite-dish ml-1"></i> إحداثيات GPS</span>
+              <button type="button" onclick="captureGPS()" class="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer transition">
+                <i class="fa-solid fa-location-crosshairs ml-1"></i> تحديد موقعي
+              </button>
+            </div>
+            <p id="gpsCoordsLabel" class="text-[11px] text-slate-300 font-mono" dir="ltr">GPS: غير محدد (اختياري)</p>
+          </div>
+
+          <textarea id="custAddr" required rows="2" placeholder="العنوان التفصيلي في قوص *" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"></textarea>
+          <input id="custNotes" type="text" placeholder="ملاحظات إضافية (اختياري)" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+
+          <button id="submitOrderBtn" type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-l from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-black text-sm shadow-lg cursor-pointer transition">
+            <i class="fa-solid fa-paper-plane ml-1"></i> إرسال الطلب وتفعيل التتبع
+          </button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const TYPE_AR = {
+      burger: 'برجر', pizza: 'بيتزا', crepe: 'كريب', shawarma: 'شاورما',
+      chicken: 'فراخ', fries: 'بطاطس', drink: 'مشروبات', salad: 'سلطات',
+      pasta: 'مكرونة', dessert: 'حلويات', egg: 'إفطار', pie: 'فطير',
+      kofta: 'كفتة', x: 'أصناف'
+    };
+
+    let state = {
+      cfg: { base: 15, perKm: 4, min: 20, free: 500, share: 80, minPerKm: 3 },
+      rests: [],
+      selectedRestId: null,
+      cart: {}, // { [itemIndex]: qty }
+      gps: null  // { lat, lng }
+    };
+
+    function showAlert(msg, type = 'info') {
+      const box = document.getElementById('alertBox');
+      const inner = document.getElementById('alertInner');
+      const styles = {
+        error: 'bg-rose-500/15 border-rose-500/40 text-rose-200',
+        success: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200',
+        info: 'bg-sky-500/15 border-sky-500/40 text-sky-200'
+      };
+      inner.className = `p-3.5 rounded-2xl border text-sm font-bold flex items-center justify-between gap-2 ${styles[type] || styles.info}`;
+      inner.innerHTML = `<span>${msg}</span><button onclick="document.getElementById('alertBox').classList.add('hidden')" class="text-xs underline cursor-pointer">إغلاق</button>`;
+      box.classList.remove('hidden');
+    }
+
+    function checkSavedTrack() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('qous_last_order') || 'null');
+        if (saved && saved.code) {
+          document.getElementById('lastOrderBanner').classList.remove('hidden');
+          document.getElementById('lastOrderInfo').textContent = `طلب #${saved.id} من ${saved.rest} — الإجمالي ${saved.total} ج.م`;
+          document.getElementById('lastOrderTrackLink').href = `/track.html?c=${encodeURIComponent(saved.code)}`;
+        }
+      } catch (e) {}
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch('/api/data');
+        const data = await res.json();
+        state.cfg = data.cfg || state.cfg;
+        state.rests = data.rests || [];
+        if (state.rests.length > 0 && !state.selectedRestId) {
+          state.selectedRestId = state.rests[0].id;
+        }
+        renderAll();
+      } catch (err) {
+        showAlert('تعذر تحميل بيانات المطاعم من السيرفر', 'error');
+      }
+    }
+
+    function getSelectedRest() {
+      return state.rests.find(r => r.id === state.selectedRestId) || null;
+    }
+
+    function computeQuote(rest, sub) {
+      if (!rest) return { fee: 0, eta: 0, etaMax: 0, total: sub };
+      const c = state.cfg;
+      const raw = Math.max(c.min || 0, Math.round((c.base || 0) + (rest.d || 0) * (c.perKm || 0)));
+      const fee = c.free && sub >= c.free ? 0 : raw;
+      const eta = (rest.prep || 15) + Math.round((rest.d || 0) * (c.minPerKm || 3));
+      return { fee, eta, etaMax: eta + 10, total: sub + fee };
+    }
+
+    function selectRest(id) {
+      state.selectedRestId = id;
+      state.cart = {};
+      renderAll();
+    }
+
+    function changeQty(idx, delta) {
+      const next = (state.cart[idx] || 0) + delta;
+      if (next <= 0) delete state.cart[idx];
+      else if (next <= 50) state.cart[idx] = next;
+      renderCart();
+    }
+
+    function clearCart() {
+      state.cart = {};
+      renderCart();
+    }
+
+    function captureGPS() {
+      if (!navigator.geolocation) {
+        showAlert('المتصفح لا يدعم خدمة تحديد الموقع GPS', 'error');
+        return;
+      }
+      document.getElementById('gpsCoordsLabel').textContent = 'GPS: جاري تحديد الموقع...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.gps = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6))
+          };
+          document.getElementById('gpsCoordsLabel').textContent = `GPS: ${state.gps.lat}, ${state.gps.lng}`;
+          const addr = document.getElementById('custAddr');
+          if (addr && !addr.value.trim()) {
+            addr.value = `قوص - إحداثيات GPS (${state.gps.lat}, ${state.gps.lng})`;
+          }
+          showAlert('تم التقاط موقعك بنجاح عبر GPS', 'success');
+        },
+        () => {
+          document.getElementById('gpsCoordsLabel').textContent = 'GPS: تعذر التقاط الموقع (تأكد من صلاحية الموقع)';
+          showAlert('تعذر تحديد الموقع عبر GPS، يمكنك إدخال العنوان يدوياً', 'info');
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function renderAll() {
+      const restsEl = document.getElementById('restsList');
+      restsEl.innerHTML = state.rests.map(r => {
+        const active = r.id === state.selectedRestId;
+        return `
+          <button type="button" onclick="selectRest(${r.id})" class="p-4 rounded-2xl border text-right transition cursor-pointer flex items-center justify-between gap-3 ${
+            active
+              ? 'bg-amber-500/15 border-amber-500 text-white shadow-lg'
+              : 'bg-slate-900/70 hover:bg-slate-900 border-slate-800 text-slate-300'
+          }">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="text-2xl shrink-0">${r.e || '🍽️'}</span>
+              <div class="min-w-0">
+                <div class="font-black text-sm truncate">${r.n}</div>
+                <div class="text-[11px] text-slate-400">المسافة: ${r.d} كم • تحضير: ${r.prep} د</div>
+              </div>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">
+              ${active ? 'مختار' : 'اختر'}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const rest = getSelectedRest();
+      const menuEl = document.getElementById('menuItemsList');
+      if (!rest) {
+        document.getElementById('selectedRestTitle').textContent = 'لا توجد مطاعم متاحة';
+        menuEl.innerHTML = '';
+        renderCart();
+        return;
+      }
+
+      document.getElementById('selectedRestTitle').textContent = `${rest.e || '🍽️'} ${rest.n}`;
+      document.getElementById('selectedRestMeta').textContent = `المسافة التقريبية ${rest.d} كم • وقت التجهيز ${rest.prep} دقيقة`;
+      document.getElementById('quoteBadge').textContent = state.cfg.free ? `توصيل مجاني من ${state.cfg.free} ج.م` : 'توصيل سريع بقوص';
+
+      const items = Array.isArray(rest.items) ? rest.items : [];
+      menuEl.innerHTML = items.map((item, idx) => {
+        const [name, price, type] = item;
+        const qty = state.cart[idx] || 0;
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-amber-300">${TYPE_AR[type] || 'صنف'}</span>
+              <div class="font-bold text-sm text-white mt-1 truncate">${name}</div>
+              <div class="text-xs font-black text-amber-400 mt-0.5">${price} ج.م</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${qty > 0 ? `
+                <button type="button" onclick="changeQty(${idx}, -1)" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-white font-bold cursor-pointer">-</button>
+                <span class="w-6 text-center text-xs font-black">${qty}</span>
+              ` : ''}
+              <button type="button" onclick="changeQty(${idx}, 1)" class="px-3 h-8 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                ${qty > 0 ? '+' : 'إضافة'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      renderCart();
+    }
+
+    function renderCart() {
+      const rest = getSelectedRest();
+      const cartEl = document.getElementById('cartList');
+      const entries = Object.entries(state.cart).filter(([, q]) => q > 0);
+
+      let sub = 0;
+      if (!rest || entries.length === 0) {
+        cartEl.innerHTML = '<p class="text-slate-500 text-xs py-4 text-center">السلة فارغة — أضف أصنافاً من المنيو</p>';
+      } else {
+        cartEl.innerHTML = entries.map(([idxStr, q]) => {
+          const idx = Number(idxStr);
+          const item = rest.items[idx];
+          if (!item) return '';
+          const lineTotal = item[1] * q;
+          sub += lineTotal;
+          return `
+            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${item[0]}</div>
+                <div class="text-[11px] text-amber-400 font-bold">${q} × ${item[1]} = ${lineTotal} ج.م</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="changeQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-slate-800 text-xs font-bold cursor-pointer">-</button>
+                <button type="button" onclick="changeQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-slate-800 text-xs font-bold cursor-pointer">+</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const qQuote = computeQuote(rest, sub);
+      document.getElementById('subVal').textContent = `${sub} ج.م`;
+      document.getElementById('feeVal').textContent = `${qQuote.fee} ج.م`;
+      document.getElementById('etaVal').textContent = sub > 0 && rest ? `${qQuote.eta} - ${qQuote.etaMax} دقيقة` : '—';
+      document.getElementById('totalVal').textContent = `${sub > 0 ? qQuote.total : 0} ج.م`;
+    }
+
+    async function placeOrder(e) {
+      e.preventDefault();
+      const rest = getSelectedRest();
+      if (!rest) return showAlert('اختر مطعماً أولاً', 'error');
+
+      const items = Object.entries(state.cart)
+        .filter(([, q]) => q > 0)
+        .map(([i, q]) => ({ i: Number(i), q: Number(q) }));
+
+      if (items.length === 0) return showAlert('السلة فارغة! أضف صنفاً واحداً على الأقل', 'error');
+
+      const payload = {
+        rest: rest.id,
+        items,
+        cust: {
+          name: document.getElementById('custName').value.trim(),
+          phone: document.getElementById('custPhone').value.trim(),
+          addr: document.getElementById('custAddr').value.trim(),
+          notes: document.getElementById('custNotes').value.trim(),
+          lat: state.gps ? state.gps.lat : undefined,
+          lng: state.gps ? state.gps.lng : undefined
+        }
+      };
+
+      const btn = document.getElementById('submitOrderBtn');
+      btn.disabled = true;
+      btn.textContent = 'جاري إرسال الطلب...';
+
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showAlert(data.error || 'تعذر إرسال الطلب', 'error');
+          return;
+        }
+        try {
+          localStorage.setItem('qous_last_order', JSON.stringify(data));
+        } catch (err) {}
+        window.location.href = `/track.html?c=${encodeURIComponent(data.code)}`;
+      } catch (err) {
+        showAlert('حدث خطأ في الاتصال بالسيرفر', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-paper-plane ml-1"></i> إرسال الطلب وتفعيل التتبع';
+      }
+    }
+
+    checkSavedTrack();
+    loadData();
+  </script>
+</body>
+</html>
